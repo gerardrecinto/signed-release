@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 for tool in python3 cmake gpg curl c++; do
   command -v "$tool" >/dev/null || { echo "missing: $tool (or open the repo in its dev container)" >&2; exit 1; }
 done
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' || { echo "need Python 3.10 or newer" >&2; exit 1; }
 
 python3 -m venv .venv
 . .venv/bin/activate

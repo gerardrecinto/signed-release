@@ -8,7 +8,7 @@ A C++ and Python project whose pipeline builds on Linux and Windows, tests again
 
 ## Run it
 
-Linux or macOS, with Python 3.9+, CMake 3.20+, a C++17 compiler, GnuPG and curl:
+Linux or macOS, with Python 3.10+, CMake 3.20+, a C++17 compiler, GnuPG and curl:
 
 ```bash
 git clone https://github.com/gerardrecinto/signed-release && cd signed-release
