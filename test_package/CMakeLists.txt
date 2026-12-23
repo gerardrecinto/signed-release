@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+project(consumer LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(framecheck REQUIRED CONFIG)
+add_executable(consumer consumer.cpp)
+target_link_libraries(consumer PRIVATE framecheck::framecheck)

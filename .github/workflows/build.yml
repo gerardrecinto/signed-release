@@ -1,0 +1,61 @@
+# Reusable build: call it from another repo with
+#   uses: gerardrecinto/signed-release/.github/workflows/build.yml@v0.1.0
+name: build
+
+on:
+  workflow_call:
+    secrets:
+      SIGNING_PFX_BASE64:
+        required: false
+      SIGNING_PFX_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: build, test, package, sign, publish to test repositories
+        run: ./ci.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux
+          path: |
+            out/frametool
+            out/*.whl
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-ci.txt
+      - name: Conan package and consumer test
+        run: |
+          conan profile detect
+          conan create . --build=missing -s compiler.cppstd=17
+      - name: build frametool and run the simulation tests
+        run: |
+          cmake -S . -B build
+          cmake --build build --config Release
+          $env:FRAMETOOL = "$PWD\build\Release\frametool.exe"
+          pytest -q
+      - name: Authenticode sign, verify and tamper check
+        env:
+          SIGNING_PFX_BASE64: ${{ secrets.SIGNING_PFX_BASE64 }}
+          SIGNING_PFX_PASSWORD: ${{ secrets.SIGNING_PFX_PASSWORD }}
+        run: ./scripts/sign-windows.ps1 -Path build\Release\frametool.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows
+          path: build/Release/frametool.exe

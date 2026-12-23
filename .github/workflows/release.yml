@@ -1,0 +1,54 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    secrets:
+      SIGNING_PFX_BASE64: ${{ secrets.SIGNING_PFX_BASE64 }}
+      SIGNING_PFX_PASSWORD: ${{ secrets.SIGNING_PFX_PASSWORD }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: release # put SIGNING_GPG_KEY and required reviewers here
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: tag must match VERSION
+        run: test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          path: downloaded
+      - name: collect, sign, verify
+        env:
+          SIGNING_GPG_KEY: ${{ secrets.SIGNING_GPG_KEY }}
+        run: |
+          mkdir release
+          cp downloaded/linux/frametool release/frametool-linux-x86_64
+          cp downloaded/linux/*.whl release/
+          cp downloaded/windows/frametool.exe release/frametool-windows-x86_64.exe
+          scripts/sign.sh release
+          scripts/verify.sh release release/release-key.asc
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: release/*
+      - name: create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_GPG_KEY: ${{ secrets.SIGNING_GPG_KEY }}
+        run: |
+          note="Verify: gh attestation verify <file> --repo $GITHUB_REPOSITORY"
+          if [ -z "$SIGNING_GPG_KEY" ]; then
+            note="TEST-SIGNED: the GPG and Authenticode signatures use throwaway keys. $note"
+          fi
+          gh release create "$GITHUB_REF_NAME" release/* --title "$GITHUB_REF_NAME" --notes "$note" --verify-tag

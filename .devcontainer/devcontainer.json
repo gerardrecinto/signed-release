@@ -1,0 +1,4 @@
+{
+  "name": "signed-release",
+  "build": { "dockerfile": "Dockerfile" }
+}

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>signed-release: flip a bit, watch it get refused</title>
+<meta name="description" content="C++ and Python pipeline on Linux and Windows: Conan package, simulation tests, signed output.">
+<style>
+:root{--bg:#f6f4ef;--ink:#17181c;--mute:#5d606b;--card:#fff;--line:#e2ded4;--ok:#0f7a4f;--bad:#c0362c;--acc:#3b4cca}
+@media(prefers-color-scheme:dark){:root{--bg:#101116;--ink:#eceae4;--mute:#a2a5b1;--card:#181a21;--line:#2b2e38;--ok:#4fd39a;--bad:#ff7b70;--acc:#96a2ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:880px;margin:0 auto;padding:56px 20px 80px}
+h1{font-size:clamp(2rem,6vw,3.4rem);line-height:1.08;letter-spacing:-.02em;margin:0 0 16px}
+h2{font-size:1.35rem;margin:56px 0 12px}
+p{color:var(--mute);margin:0 0 16px}
+a{color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+label{display:block;font-weight:600;margin-bottom:6px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.bytes{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}
+.byte{display:flex;flex-direction:column;align-items:center;gap:4px}
+.byte small{color:var(--mute);font-size:.7rem}
+.bits{display:grid;grid-template-columns:repeat(4,22px);gap:3px}
+.bits button{height:28px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);font:13px ui-monospace,monospace;cursor:pointer;padding:0;transition:transform .15s,background .15s}
+.bits button:hover{transform:translateY(-2px)}
+.bits button:focus-visible,.btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.bits button.flipped{background:var(--bad);border-color:var(--bad);color:var(--card)}
+.verdict{font-weight:700;font-size:1.15rem;min-height:1.6em}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.btn{border:1px solid var(--line);background:none;color:var(--ink);border-radius:8px;padding:8px 14px;cursor:pointer;font:inherit}
+ol.pipe{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+ol.pipe li{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:10px;padding:12px 16px;opacity:0;transform:translateY(12px);transition:opacity .45s,transform .45s}
+ol.pipe li.on{opacity:1;transform:none}
+ol.pipe b{display:block}ol.pipe span{color:var(--mute);font-size:.95rem}
+pre{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;overflow-x:auto;font-size:.9rem}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Flip one bit.<br>The motor does not move.</h1>
+<p>A command frame from a host to a motor controller. Click any bit to corrupt it. This page runs the same frame format and checks as the C++ and Python code in the <a href="https://github.com/gerardrecinto/signed-release">repository</a>.</p>
+
+<section class="card" aria-label="Frame lab">
+  <label for="vel">Velocity: <output id="velOut"></output> mrad/s (the controller's limit is 5000)</label>
+  <input id="vel" type="range" min="-8000" max="8000" step="100" value="1200">
+  <div class="bytes" id="bytes"></div>
+  <div class="verdict" id="verdict" role="status"></div>
+  <p id="why"></p>
+  <button class="btn" id="reset">Undo flips</button>
+</section>
+
+<h2>What the pipeline does with that code</h2>
+<ol class="pipe">
+  <li><b>Build and unit test</b><span>C++17 with warnings as errors, on Linux and Windows.</span></li>
+  <li><b>Package with Conan</b><span>A separate consumer project has to link against the package.</span></li>
+  <li><b>Simulate the hardware</b><span>The compiled tool drives a simulated controller: over-limit, corrupted and repeated commands.</span></li>
+  <li><b>Sign</b><span>A GPG manifest for the files, Authenticode for the Windows .exe. Test keys unless real ones are configured.</span></li>
+  <li><b>Tamper with it</b><span>A modified copy has to fail verification, or the build fails.</span></li>
+  <li><b>Publish, then install from the repository</b><span>Conan package and wheel into an empty cache.</span></li>
+</ol>
+<p><a href="https://github.com/gerardrecinto/signed-release/actions/workflows/ci.yml">See the latest real runs</a></p>
+
+<h2>Run all of it</h2>
+<pre>git clone https://github.com/gerardrecinto/signed-release
+cd signed-release
+./ci.sh</pre>
+<p>Built by <a href="https://github.com/gerardrecinto">Gerard Recinto</a>. MIT licensed.</p>
+</main>
+<script>
+function crc16(d){let c=0xffff;for(const b of d){c^=b<<8;for(let i=0;i<8;i++)c=(c&0x8000?(c<<1)^0x1021:c<<1)&0xffff}return c}
+function encode(seq,cmd,p){const body=[seq,cmd,p.length,...p],c=crc16(body);return[0xa5,0x5a,...body,c>>8,c&255]}
+function handle(f){
+  if(f[0]!==0xa5||f[1]!==0x5a)return[false,"NACK: bad header"];
+  if(f[4]>32||f.length!==f[4]+7)return[false,"NACK: bad length"];
+  if(crc16(f.slice(2,-2))!==((f[f.length-2]<<8)|f[f.length-1]))return[false,"NACK: bad CRC"];
+  if(f[3]!==1||f[4]!==2)return[false,"NACK: unknown command"];
+  let v=(f[5]<<8)|f[6];if(v>32767)v-=65536;
+  return Math.abs(v)>5000?[false,"NACK: over the limit"]:[true,"ACK: motor set to "+v+" mrad/s"];
+}
+const NAMES=["sync","sync","seq","cmd","len","vel hi","vel lo","crc hi","crc lo"];
+const vel=document.getElementById("vel"),box=document.getElementById("bytes");
+const flips=new Set();
+function frame(){const v=+vel.value&0xffff;return encode(1,1,[v>>8,v&255])}
+function draw(){
+  const good=frame(),sent=good.slice();
+  for(const k of flips)sent[k>>3]^=0x80>>(k&7);
+  document.getElementById("velOut").textContent=vel.value;
+  const focus=document.activeElement&&document.activeElement.dataset.k;
+  box.textContent="";
+  sent.forEach((byte,i)=>{
+    const col=document.createElement("div");col.className="byte";
+    const bits=document.createElement("div");bits.className="bits";
+    for(let j=0;j<8;j++){
+      const k=i*8+j,b=document.createElement("button");
+      b.textContent=(byte>>(7-j))&1;b.dataset.k=k;
+      b.setAttribute("aria-label",NAMES[i]+" bit "+(7-j));
+      b.setAttribute("aria-pressed",flips.has(k));
+      if(flips.has(k))b.className="flipped";
+      b.onclick=()=>{flips.has(k)?flips.delete(k):flips.add(k);draw()};
+      bits.append(b);
+    }
+    const s=document.createElement("small");s.textContent=NAMES[i]+" "+byte.toString(16).padStart(2,"0");
+    col.append(bits,s);box.append(col);
+  });
+  if(focus!==undefined){const el=box.querySelector('[data-k="'+focus+'"]');if(el)el.focus()}
+  const[ok,msg]=handle(sent),out=document.getElementById("verdict");
+  out.textContent=msg;out.className="verdict "+(ok?"ok":"bad");
+  document.getElementById("why").textContent=flips.size?flips.size+" bit(s) flipped after the checksum was computed.":"Untouched frame.";
+}
+vel.oninput=draw;document.getElementById("reset").onclick=()=>{flips.clear();draw()};
+draw();
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const li=e.target;setTimeout(()=>li.classList.add("on"),[...li.parentNode.children].indexOf(li)*90);io.unobserve(li)}}));
+document.querySelectorAll(".pipe li").forEach(li=>io.observe(li));
+</script>
+<noscript><style>ol.pipe li{opacity:1;transform:none}</style></noscript>
+</body>
+</html>

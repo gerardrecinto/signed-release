@@ -1,0 +1,10 @@
+.venv/
+.conan2/
+build/
+dist/
+out/
+__pycache__/
+*.egg-info/
+test_package/build/
+CMakeUserPresets.json
+test_package/CMakeUserPresets.json

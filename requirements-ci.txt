@@ -1,0 +1,7 @@
+build==1.6.1
+conan==2.36.0
+conan_server==2.36.0
+passlib==1.9.6
+pypiserver==2.4.3
+pytest==9.2.0
+twine==7.0.0
