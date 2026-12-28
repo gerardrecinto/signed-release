@@ -32,3 +32,12 @@ def test_python_caches_do_not_change_the_recipe_revision(tmp_path):
     (checkout / "tests" / "__pycache__").mkdir()
     (checkout / "tests" / "__pycache__" / "test_sim.cpython-312.pyc").write_bytes(b"\x00cache")
     assert export() == before
+
+
+def test_checkout_line_endings_do_not_change_the_recipe_revision():
+    """Git for Windows converts to CRLF by default, which changes the revision."""
+    files = ["conanfile.py", "CMakeLists.txt", "VERSION", "include/framecheck/frame.hpp",
+             "src/frame.cpp", "tests/vectors.txt"]
+    out = subprocess.run(["git", "check-attr", "eol", "--", *files], cwd=ROOT, check=True,
+                         capture_output=True, text=True).stdout.splitlines()
+    assert out == [f"{name}: eol: lf" for name in files]
