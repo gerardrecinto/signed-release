@@ -38,7 +38,7 @@ jobs:
     uses: gerardrecinto/signed-release/.github/workflows/build.yml@v0.1.0
 ```
 
-The called workflow runs `./ci.sh`, `scripts/publish_test.py` and `scripts/sign-windows.ps1` from your repository, so copy those first (or start from this repo as a template).
+The called workflow runs `./ci.sh`, `scripts/publish_test.py` and `scripts/sign-windows.ps1` from your repository (`v0.1.0` predates the publish step on Windows), so copy those first (or start from this repo as a template).
 
 ## Limits
 
@@ -55,4 +55,4 @@ The called workflow runs `./ci.sh`, `scripts/publish_test.py` and `scripts/sign-
 | `Address already in use` | free ports 9300 and 9301 |
 | `ERROR: Invalid setting` from Conan | delete `.conan2/` and run again |
 | `tapi error: malformed file` on macOS | the Command Line Tools SDK is newer than the compiler: `export SDKROOT=$(DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun --sdk macosx --show-sdk-path)` |
-| `did not start (is its port taken?)` in the publish step | another server holds port 9300 or 9301 |
+| `port 9300 is already in use` (or 9301) | stop the server that holds it |

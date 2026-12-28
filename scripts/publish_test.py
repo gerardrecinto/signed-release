@@ -11,12 +11,14 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 CONAN_URL = "http://localhost:9300"
@@ -78,6 +80,10 @@ def must_fail(what: str, expected: str, *args, env=None, cwd=ROOT) -> None:
 
 
 def serve(args: list, log: Path, url: str) -> subprocess.Popen:
+    address = urlsplit(url)
+    with socket.socket() as probe:
+        if probe.connect_ex((address.hostname, address.port)) == 0:
+            sys.exit(f"port {address.port} is already in use: stop what holds it")
     server = subprocess.Popen([shutil.which(args[0]) or args[0], *args[1:]],
                               stdout=log.open("w"), stderr=subprocess.STDOUT)
     for _ in range(30):
@@ -89,7 +95,7 @@ def serve(args: list, log: Path, url: str) -> subprocess.Popen:
         except OSError:
             time.sleep(1)
     server.kill()
-    sys.exit(f"{args[0]} did not start (is its port taken?):\n{log.read_text()}")
+    sys.exit(f"{args[0]} did not start:\n{log.read_text()}")
 
 
 def listing(ref: str, env=None) -> set:
@@ -97,13 +103,18 @@ def listing(ref: str, env=None) -> set:
     return revisions(json.loads(out), ref)
 
 
-def build_consumer(ref: str, src: Path, build: Path, env: dict) -> Path:
-    """An ordinary CMake project outside the checkout, fed only by the repository."""
+def fetch(ref: str, src: Path, build: Path, env: dict) -> list:
+    """Download from the repository. Returns the CMake configure command."""
     run("conan", "install", f"--requires={ref}", "-r", "local-test", "--build=never",
         "-s", "compiler.cppstd=17", "-g", "CMakeDeps", "-g", "CMakeToolchain",
         f"--output-folder={build}", env=env, cwd=src)
-    run("cmake", "-S", src, "-B", build, "-DCMAKE_BUILD_TYPE=Release",
-        f"-DCMAKE_TOOLCHAIN_FILE={build / 'conan_toolchain.cmake'}", env=env, cwd=src)
+    return ["cmake", "-S", src, "-B", build, "-DCMAKE_BUILD_TYPE=Release",
+            f"-DCMAKE_TOOLCHAIN_FILE={build / 'conan_toolchain.cmake'}"]
+
+
+def build_consumer(ref: str, src: Path, build: Path, env: dict) -> Path:
+    """An ordinary CMake project outside the checkout, fed only by the repository."""
+    run(*fetch(ref, src, build, env), env=env, cwd=src)
     run("cmake", "--build", build, "--config", "Release", env=env, cwd=src)
     windows = os.name == "nt"
     return build / "Release" / "consumer.exe" if windows else build / "consumer"
@@ -140,12 +151,8 @@ def check_conan(ref: str, work: Path) -> None:
         sys.exit("no downloaded library found to remove")
     for lib in libs:
         lib.unlink()
-    try:
-        build_consumer(ref, src, work / "build-broken", env)
-    except subprocess.CalledProcessError:
-        print("package with a missing library: rejected, as it should be")
-    else:
-        sys.exit("consumer built against a package with no library")
+    must_fail("package with a missing library", "Library 'framecheck' not found",
+              *fetch(ref, src, work / "build-broken", env), env=env, cwd=src)
 
 
 def check_wheel(version: str, work: Path) -> None:
