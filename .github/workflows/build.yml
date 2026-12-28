@@ -50,6 +50,10 @@ jobs:
           cmake --build build --config Release
           $env:FRAMETOOL = "$PWD\build\Release\frametool.exe"
           pytest -q
+      - name: publish to local repositories, then build, link and import from them
+        run: |
+          python -m build --wheel --outdir dist .
+          python scripts/publish_test.py
       - name: Authenticode sign, verify and tamper check
         env:
           SIGNING_PFX_BASE64: ${{ secrets.SIGNING_PFX_BASE64 }}
