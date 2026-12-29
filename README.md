@@ -40,6 +40,17 @@ jobs:
 
 The called workflow runs `./ci.sh` and `scripts/sign-windows.ps1` from your repository, so copy those first (or start from this repo as a template).
 
+## Golden base gate
+
+For releases built from several repositories. [`scripts/gate.py`](scripts/gate.py) pins one known-good commit per repo, merges a change onto it, and tests it next to the others on every target. A pass moves the pin forward. A failure leaves it where it was, so the next change still starts from a good base.
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install pytest
+.venv/bin/pytest tests/test_gate.py -v
+```
+
+The test queues five changes across two repos: one that arrives before its dependency, one with a merge conflict, one that fails on a single card, and two good ones. Targets are names passed to your test command. No hardware is in the loop.
+
 ## Limits
 
 - Signatures use throwaway keys unless you supply real ones. See [SECURITY.md](SECURITY.md).
