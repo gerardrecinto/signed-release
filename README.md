@@ -27,7 +27,7 @@ No toolchain installed? Open the folder in the dev container (`.devcontainer/`) 
 | wheel | the Python codec matches the C++ one on shared vectors | [`tests/vectors.txt`](tests/vectors.txt) |
 | GPG manifest | a changed file fails verification | [`scripts/sign.sh`](scripts/sign.sh), [`scripts/verify.sh`](scripts/verify.sh) |
 | Authenticode (Windows CI) | the `.exe` verifies, and a copy with one byte flipped does not | [`scripts/sign-windows.ps1`](scripts/sign-windows.ps1) |
-| publish and consume | Conan package and wheel install from repositories into a clean cache | [`scripts/publish-test.sh`](scripts/publish-test.sh) |
+| publish and consume (Linux and Windows) | from an empty Conan cache and a blank venv: a CMake project links and runs against the downloaded package, the wheel imports, and the recipe and package revisions match what was built. A missing library, a read-only upload and a wrong password are rejected | [`scripts/publish_test.py`](scripts/publish_test.py) |
 | release | tag matches `VERSION`, build provenance attested | [`release.yml`](.github/workflows/release.yml) |
 
 Reuse the build from another repository:
@@ -38,7 +38,7 @@ jobs:
     uses: gerardrecinto/signed-release/.github/workflows/build.yml@v0.1.0
 ```
 
-The called workflow runs `./ci.sh` and `scripts/sign-windows.ps1` from your repository, so copy those first (or start from this repo as a template).
+The called workflow runs `./ci.sh`, `scripts/publish_test.py` and `scripts/sign-windows.ps1` from your repository (`v0.1.0` predates the publish step on Windows), so copy those first (or start from this repo as a template).
 
 ## Limits
 
@@ -55,4 +55,4 @@ The called workflow runs `./ci.sh` and `scripts/sign-windows.ps1` from your repo
 | `Address already in use` | free ports 9300 and 9301 |
 | `ERROR: Invalid setting` from Conan | delete `.conan2/` and run again |
 | `tapi error: malformed file` on macOS | the Command Line Tools SDK is newer than the compiler: `export SDKROOT=$(DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun --sdk macosx --show-sdk-path)` |
-| `Wrong user or password` in the publish step | another Conan server already holds port 9300 |
+| `port 9300 is already in use` (or 9301) | stop the server that holds it |

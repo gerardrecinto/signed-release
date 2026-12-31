@@ -12,7 +12,8 @@ class FramecheckConan(ConanFile):
     settings = "os", "compiler", "build_type", "arch"
     options = {"shared": [True, False], "fPIC": [True, False]}
     default_options = {"shared": False, "fPIC": True}
-    exports_sources = "CMakeLists.txt", "VERSION", "include/*", "src/*", "tests/*"
+    exports_sources = ("CMakeLists.txt", "VERSION", "include/*", "src/*", "tests/*",
+                       "!*__pycache__*")
     generators = "CMakeToolchain"
 
     def set_version(self):

@@ -49,6 +49,6 @@ fi
 echo "unsigned extra file rejected too"
 
 step "publish to local repositories and install from them"
-scripts/publish-test.sh
+python scripts/publish_test.py
 
 step "all stages passed"
